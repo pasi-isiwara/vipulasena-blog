@@ -21,7 +21,7 @@ import { ArticleForm } from './ArticleForm';
 import { FolderForm } from './FolderForm';
 import { AlbumForm } from './AlbumForm';
 import { PhotoCaptionForm } from './PhotoCaptionForm';
-import { PhotoUploader } from './PhotoUploader';
+import { PhotoLinkForm } from './PhotoLinkForm';
 import { IconUp, IconDown, IconLeft, IconDoc, IconPhoto, IconFolder, NAV_ICONS } from './icons';
 
 const SECTION_NAMES: Record<Section, string> = {
@@ -83,7 +83,7 @@ export function AdminApp({
     | { kind: 'caption'; photo: Photo }
     | null
   >(null);
-  const [uploadTo, setUploadTo] = useState<string | null>(null);
+  const [addPhotosTo, setAddPhotosTo] = useState<string | null>(null);
 
   const say = useCallback((text: string, tone: Status['tone'] = '', stay = false) => {
     setStatus({ text, tone });
@@ -452,15 +452,15 @@ export function AdminApp({
                       <button type="button" className="btn-ghost" onClick={() => setEditing({ kind: 'album', album: currentAlbum })}>
                         Edit album
                       </button>
-                      <button type="button" className="btn" onClick={() => setUploadTo(currentAlbum.id)}>
-                        Upload photos
+                      <button type="button" className="btn" onClick={() => setAddPhotosTo(currentAlbum.id)}>
+                        Add photo links
                       </button>
                     </>
                   }
                 />
                 {albumPhotos.length === 0 ? (
                   <p className="adm-empty">
-                    No photos yet. Use “Upload photos” to add some. You can choose several at once.
+                    No photos yet. Use “Add photo links” to add some. You can paste several links at once.
                   </p>
                 ) : (
                   <ol className="adm-photos">
@@ -594,20 +594,15 @@ export function AdminApp({
         />
       )}
 
-      {uploadTo && (
-        <PhotoUploader
-          albumId={uploadTo}
-          onProgress={(text) => say(text, '', true)}
-          onDone={(message) => {
-            setUploadTo(null);
+      {addPhotosTo && (
+        <PhotoLinkForm
+          albumId={addPhotosTo}
+          onClose={() => setAddPhotosTo(null)}
+          onSaved={(message) => {
+            setAddPhotosTo(null);
             say(message, 'ok');
             startTransition(() => router.refresh());
           }}
-          onError={(message) => {
-            setUploadTo(null);
-            say(message, 'err');
-          }}
-          onCancelled={() => setUploadTo(null)}
         />
       )}
 

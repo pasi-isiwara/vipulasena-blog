@@ -3,7 +3,7 @@
 Bilingual (English / Sinhala) blog for **Vipulasena Pathirajage** (BSc, PGDE, MA),
 former Director of Science Education, Ministry of Education, Sri Lanka.
 
-Next.js (App Router) · Neon Postgres · Auth.js with username and password · Vercel Blob · Vercel.
+Next.js (App Router) · Neon Postgres · Auth.js with username and password · Vercel.
 
 ---
 
@@ -53,17 +53,33 @@ A password must be at least 10 characters and contain a number. After 10 wrong
 passwords in 15 minutes an account stops accepting sign-ins, right password
 included, until the 15 minutes are up.
 
-### 4. File storage
+### 4. PDFs and images
 
-Uploaded photos and PDFs go to **Vercel Blob**. On Vercel: **Storage → Create
-Database → Blob**, then connect it to the project, which sets
-`BLOB_READ_WRITE_TOKEN` for you. **Redeploy afterwards** — an existing build does
-not pick up a new variable. To upload while developing locally, copy that token
-into `.env.local` too.
+In `/admin`, paste a Google Drive share link into **PDF or document URL**. In
+Drive, set the PDF's access to **Anyone with the link → Viewer** so readers can
+open it. For article preview images and album photos, use public URLs that serve
+the image directly. The database stores the URLs.
 
-The browser sends each file straight to blob storage rather than through the
-server, so there is no request-size limit to run into. Documents may be up to
-100 MB, images 20 MB.
+#### Publish posts from Google Sheets
+
+1. Generate a random token with
+   `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
+   Set it as `SHEETS_PUBLISH_TOKEN` in the deployed blog's environment and deploy
+   this version of the app.
+2. In the Google Sheets copy of the template, open **Extensions → Apps Script**.
+   Paste the contents of [publish-from-sheets.gs](scripts/publish-from-sheets.gs)
+   into `Code.gs` and save.
+3. In Apps Script **Project Settings → Script properties**, add `BLOG_URL` with
+   the final HTTPS address of the deployed blog, such as
+   `https://blog.example.com`, and `SHEETS_PUBLISH_TOKEN` with the same token.
+   Use the canonical domain and give sheet edit access only to trusted publishers.
+4. Reload the sheet. Select one or more **Ready to publish** rows in **Posts** and
+   choose **Blog → Publish selected rows**. Approve Google's permissions prompt
+   on first use. Check **Publish result** for each row.
+
+For an Education folder, enter its existing English name or folder ID. Keep the
+generated **Post ID** when changing or retrying a post. To create a new post
+from a copied row, clear **Post ID** and **Publish result** in the copy.
 
 ### 5. Run
 

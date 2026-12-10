@@ -5,9 +5,7 @@
 -- again: there is simply nothing left to remove.
 --
 -- This does NOT touch admin accounts, questions or the visitor counter.
--- Photos are removed from the database only: any files already uploaded to
--- blob storage have to be deleted from there separately, which the admin
--- area does for you when you delete a photo through it.
+-- The database stores media links. Manage the files with their hosting provider.
 
 begin;
 

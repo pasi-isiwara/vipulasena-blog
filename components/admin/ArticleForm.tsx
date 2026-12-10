@@ -4,8 +4,6 @@ import { useState } from 'react';
 import type { Article, Folder, Section } from '@/lib/types';
 import { SECTIONS_WITH_FOLDERS } from '@/lib/types';
 import { saveArticle } from '@/app/admin/actions';
-import { prepareImage, ARTICLE_IMAGE_MAX } from '@/lib/resize';
-import { uploadToBlob } from '@/lib/upload-client';
 import { Drawer } from './Drawer';
 
 const SECTION_NAMES: Record<Section, string> = {
@@ -29,9 +27,6 @@ export function ArticleForm({
 }) {
   const [status, setStatus] = useState<{ text: string; tone: '' | 'err' }>({ text: '', tone: '' });
   const [saving, setSaving] = useState(false);
-  const [preview, setPreview] = useState<string>(article?.image_url ?? '');
-  const [clearedImage, setClearedImage] = useState(false);
-  const [clearedDoc, setClearedDoc] = useState(false);
 
   // The folder list follows the section chosen in this form, not the tab
   // the article was opened from.
@@ -40,40 +35,13 @@ export function ArticleForm({
     ? folders.filter((f) => f.section === chosenSection)
     : [];
 
-  const existingDoc = !clearedDoc ? (article?.doc_url ?? '') : '';
-  const existingDocIsLink = existingDoc && !existingDoc.includes('.blob.vercel-storage.com');
-
   async function onSubmit(form: HTMLFormElement) {
     setSaving(true);
     setStatus({ text: 'Saving…', tone: '' });
     try {
       const data = new FormData(form);
 
-      /* Files go from here straight to blob storage; only their URLs are sent
-         to the server action, whose request body is capped at 1 MB. */
-      const image = data.get('image');
-      data.delete('image');
-      if (image instanceof File && image.size > 0) {
-        setStatus({ text: 'Uploading the image…', tone: '' });
-        const prepared = await prepareImage(image, ARTICLE_IMAGE_MAX);
-        data.set('image_url', await uploadToBlob(prepared.file, 'articles'));
-      }
-
-      const doc = data.get('docfile');
-      data.delete('docfile');
-      if (doc instanceof File && doc.size > 0) {
-        if (doc.type !== 'application/pdf') {
-          throw new Error('Please choose a PDF file for the document.');
-        }
-        setStatus({ text: 'Uploading the document…', tone: '' });
-        data.set('doc_url', await uploadToBlob(doc, 'documents'));
-      }
-
-      setStatus({ text: 'Saving…', tone: '' });
-
       if (article) data.set('id', article.id);
-      if (clearedImage) data.set('clear_image', '1');
-      if (clearedDoc) data.set('clear_doc', '1');
 
       const result = await saveArticle(data);
       if (result.ok) onSaved(article ? 'Article saved.' : 'Article added.');
@@ -156,69 +124,29 @@ export function ArticleForm({
         </span>
       </fieldset>
 
-      <div className="field">
-        <span>Preview image</span>
-        <div className="adm-file">
-          <span className="adm-file-preview">
-            {preview ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={preview} alt="" />
-            ) : (
-              'No image'
-            )}
-          </span>
-          <span className="adm-file-ctrl">
-            <input
-              type="file"
-              name="image"
-              accept="image/*"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) {
-                  setPreview(URL.createObjectURL(file));
-                  setClearedImage(false);
-                }
-              }}
-            />
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() => {
-                setPreview('');
-                setClearedImage(true);
-                const input = document.querySelector<HTMLInputElement>('input[name="image"]');
-                if (input) input.value = '';
-              }}
-            >
-              Remove image
-            </button>
-            <span className="adm-hint">Without an image, a small drawing is shown instead.</span>
-          </span>
-        </div>
-      </div>
+      <label className="field">
+        <span>Preview image URL</span>
+        <input
+          type="url"
+          name="image_url"
+          placeholder="https://"
+          maxLength={600}
+          defaultValue={article?.image_url ?? ''}
+        />
+        <span className="adm-hint">Use a direct image link, or leave this field empty.</span>
+      </label>
 
-      <div className="field">
-        <span>Document</span>
-        {existingDoc && !existingDocIsLink && (
-          <span className="adm-doc-current">
-            Uploaded PDF:{' '}
-            <a href={existingDoc} target="_blank" rel="noopener">
-              Open
-            </a>
-            <button type="button" className="btn-ghost" onClick={() => setClearedDoc(true)}>
-              Remove
-            </button>
-          </span>
-        )}
-        <input type="file" name="docfile" accept="application/pdf" />
-        <span className="adm-hint">Upload a PDF, or paste a link to the document below.</span>
+      <label className="field">
+        <span>PDF or document URL</span>
         <input
           type="url"
           name="doc_link"
           placeholder="https://"
-          defaultValue={existingDocIsLink ? existingDoc : ''}
+          maxLength={600}
+          defaultValue={article?.doc_url ?? ''}
         />
-      </div>
+        <span className="adm-hint">For Google Drive PDFs, share the file with anyone who has the link.</span>
+      </label>
 
       <label className="adm-check">
         <input type="checkbox" name="published" defaultChecked={article ? article.published : true} />

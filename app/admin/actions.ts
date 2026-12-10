@@ -4,8 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { sql } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
-import { deleteFile, isOurBlobUrl } from '@/lib/storage';
-import { SECTION_PATH, type Section } from '@/lib/types';
+import { refreshPublicPages } from '@/lib/revalidate-public';
+import { SECTIONS, type Section } from '@/lib/types';
 
 /* Every action here starts with requireAdmin(), so a request that is not from a
    signed-in admin fails before it touches the database. */
@@ -17,49 +17,26 @@ function fail(error: unknown): Result {
   return { ok: false, error: message };
 }
 
-const SECTIONS = ['education', 'general', 'kids'] as const;
-
-function refreshPublicPages(section?: Section) {
-  revalidatePath('/');
-  revalidatePath('/media');
-  if (section) revalidatePath('/' + SECTION_PATH[section]);
-  else for (const s of SECTIONS) revalidatePath('/' + SECTION_PATH[s]);
-  revalidatePath('/admin');
-}
-
 /* ---------- Articles ---------- */
+
+const mediaLink = z.string().trim().max(600).refine(
+  (value) => /^https?:\/\//i.test(value) && URL.canParse(value),
+  'Please enter a valid web link starting with https:// or http://.',
+);
+const optionalMediaLink = z.string().trim().pipe(z.union([z.literal(''), mediaLink])).optional();
 
 const ArticleInput = z.object({
   id: z.string().uuid().optional(),
   section: z.enum(SECTIONS),
   folder_id: z.string().trim().max(60).default(''),
-  /* The browser uploads straight to blob storage and sends the resulting URL,
-     so no file passes through here. Empty means "leave whatever is there". */
-  image_url: z.string().trim().max(600).default(''),
-  doc_url: z.string().trim().max(600).default(''),
+  image_url: optionalMediaLink,
+  doc_link: optionalMediaLink,
   title_en: z.string().trim().min(1, 'Please enter an English title.').max(160),
   desc_en: z.string().trim().max(500).default(''),
   title_si: z.string().trim().max(160).default(''),
   desc_si: z.string().trim().max(500).default(''),
-  doc_link: z.string().trim().default(''),
   published: z.boolean().default(true),
 });
-
-/** https links only: a document link is opened in a new tab, so anything else
- *  (javascript:, data:) must never get through. */
-function requireOurBlob(url: string): string {
-  if (!isOurBlobUrl(url)) throw new Error('That file was not uploaded through this site.');
-  return url;
-}
-
-function safeLink(value: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) return '';
-  if (!/^https?:\/\//i.test(trimmed)) {
-    throw new Error('The document link must start with https://');
-  }
-  return trimmed;
-}
 
 async function nextOrder(table: 'articles' | 'albums', section?: Section): Promise<number> {
   const rows =
@@ -80,9 +57,8 @@ export async function saveArticle(form: FormData): Promise<Result> {
       title_si: form.get('title_si') ?? '',
       desc_si: form.get('desc_si') ?? '',
       folder_id: form.get('folder_id') ?? '',
-      image_url: form.get('image_url') ?? '',
-      doc_url: form.get('doc_url') ?? '',
-      doc_link: form.get('doc_link') ?? '',
+      image_url: form.get('image_url') ?? undefined,
+      doc_link: form.get('doc_link') ?? undefined,
       published: form.get('published') === 'on',
     });
 
@@ -96,27 +72,15 @@ export async function saveArticle(form: FormData): Promise<Result> {
       if (!owner[0] || owner[0].section !== parsed.section) folderId = null;
     }
 
-    const clearImage = form.get('clear_image') === '1';
-    const clearDoc = form.get('clear_doc') === '1';
-
-    /* A URL only gets here after our own upload route issued the token for it,
-       so it must point at our storage. Anything else is a mistake or mischief. */
-    const imageUrl = parsed.image_url ? requireOurBlob(parsed.image_url) : null;
-    const docUrl = parsed.doc_url
-      ? requireOurBlob(parsed.doc_url)
-      : parsed.doc_link
-        ? safeLink(parsed.doc_link)
-        : null;
+    const imageUrl = parsed.image_url;
+    const docUrl = parsed.doc_link;
 
     if (parsed.id) {
       const existing = (await sql`
-        select image_url, doc_url, section from articles where id = ${parsed.id}
-      `) as { image_url: string; doc_url: string; section: Section }[];
+        select section from articles where id = ${parsed.id}
+      `) as { section: Section }[];
       const before = existing[0];
       if (!before) throw new Error('That article no longer exists.');
-
-      const finalImage = clearImage ? '' : (imageUrl ?? before.image_url);
-      const finalDoc = clearDoc ? '' : (docUrl ?? before.doc_url);
 
       // Moving an article to another section puts it at the end of that list
       const order =
@@ -130,15 +94,13 @@ export async function saveArticle(form: FormData): Promise<Result> {
           title_en = ${parsed.title_en}, desc_en = ${parsed.desc_en},
           title_si = ${parsed.title_si}, desc_si = ${parsed.desc_si},
           folder_id = ${folderId},
-          image_url = ${finalImage}, doc_url = ${finalDoc},
+          image_url = coalesce(${imageUrl ?? null}, image_url),
+          doc_url = coalesce(${docUrl ?? null}, doc_url),
           published = ${parsed.published},
           sort_order = coalesce(${order}, sort_order)
         where id = ${parsed.id}
       `;
 
-      // Only remove the old file once the row no longer points at it
-      if (before.image_url && before.image_url !== finalImage) await deleteFile(before.image_url);
-      if (before.doc_url && before.doc_url !== finalDoc) await deleteFile(before.doc_url);
       refreshPublicPages(before.section);
       if (before.section !== parsed.section) refreshPublicPages(parsed.section);
     } else {
@@ -165,12 +127,10 @@ export async function deleteArticle(id: string): Promise<Result> {
     await requireAdmin();
     const rows = (await sql`
       delete from articles where id = ${id}
-      returning image_url, doc_url, section
-    `) as { image_url: string; doc_url: string; section: Section }[];
+      returning section
+    `) as { section: Section }[];
     const gone = rows[0];
     if (gone) {
-      await deleteFile(gone.image_url);
-      await deleteFile(gone.doc_url);
       refreshPublicPages(gone.section);
     }
     return { ok: true };
@@ -313,12 +273,7 @@ export async function saveAlbum(form: FormData): Promise<Result> {
 export async function deleteAlbum(id: string): Promise<Result> {
   try {
     await requireAdmin();
-    // Photos go with the album; collect their files before the cascade removes the rows.
-    const photos = (await sql`select image_url from photos where album_id = ${id}`) as {
-      image_url: string;
-    }[];
     await sql`delete from albums where id = ${id}`;
-    for (const photo of photos) await deleteFile(photo.image_url);
     revalidatePath(`/media/${id}`);
     refreshPublicPages();
     return { ok: true };
@@ -334,16 +289,14 @@ const PhotoInput = z.object({
   photos: z
     .array(
       z.object({
-        url: z.string().trim().max(600),
+        url: mediaLink,
         ratio: z.number().positive().max(10).default(4 / 3),
       }),
     )
-    .min(1, 'Please choose at least one image.')
+    .min(1, 'Please enter at least one image link.')
     .max(60),
 });
 
-/** Records photos the browser has already uploaded to blob storage.
- *  No image passes through this action: it is handed the URLs. */
 export async function addPhotos(input: unknown): Promise<Result> {
   try {
     await requireAdmin();
@@ -355,15 +308,14 @@ export async function addPhotos(input: unknown): Promise<Result> {
     const rows = (await sql`
       select coalesce(max(sort_order), 0) as n from photos where album_id = ${albumId}
     `) as { n: number }[];
-    let order = (rows[0]?.n ?? 0) + 1;
+    const firstOrder = (rows[0]?.n ?? 0) + 1;
 
-    for (const photo of photos) {
-      const url = requireOurBlob(photo.url);
-      await sql`
+    await sql.transaction(
+      photos.map((photo, index) => sql`
         insert into photos (album_id, image_url, ratio, sort_order)
-        values (${albumId}, ${url}, ${photo.ratio}, ${order++})
-      `;
-    }
+        values (${albumId}, ${photo.url}, ${photo.ratio}, ${firstOrder + index})
+      `),
+    );
 
     revalidatePath(`/media/${albumId}`);
     refreshPublicPages();
@@ -395,10 +347,9 @@ export async function deletePhoto(id: string): Promise<Result> {
   try {
     await requireAdmin();
     const rows = (await sql`
-      delete from photos where id = ${id} returning image_url, album_id
-    `) as { image_url: string; album_id: string }[];
+      delete from photos where id = ${id} returning album_id
+    `) as { album_id: string }[];
     if (rows[0]) {
-      await deleteFile(rows[0].image_url);
       revalidatePath(`/media/${rows[0].album_id}`);
     }
     refreshPublicPages();

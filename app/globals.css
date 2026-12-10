@@ -603,14 +603,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .adm-lang{margin:0;padding:16px;border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;gap:14px}
 .adm-lang legend{padding:0 6px;font-size:13px;font-weight:600;color:var(--accent)}
 .field select{width:100%;min-height:46px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:16px}
-.field input[type="file"]{padding:8px 0;border:0;background:none;font-size:14px;color:var(--body)}
-.adm-file{display:flex;flex-wrap:wrap;align-items:flex-start;gap:14px}
-.adm-file-preview{width:110px;aspect-ratio:4/3;border-radius:8px;overflow:hidden;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:400;color:var(--muted)}
-.adm-file-preview img{display:block;width:100%;height:100%;object-fit:cover}
-.adm-file-ctrl{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
 .adm-hint{font-size:13px;font-weight:400;color:var(--muted)}
-.adm-doc-current{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:14px;font-weight:400;color:var(--body)}
-.adm-doc-current:empty{display:none}
 .adm-check{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink);cursor:pointer}
 .adm-check input{width:20px;height:20px;accent-color:var(--accent)}
 .adm-status{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:90;max-width:calc(100% - 40px);padding:12px 20px;border-radius:999px;background:var(--ink);color:var(--paper);font-size:14px;font-weight:500;box-shadow:0 18px 40px -20px rgba(0,0,0,.5);opacity:0;translate:-50% 16px;pointer-events:none;transition:opacity .3s ease,translate .3s ease}
