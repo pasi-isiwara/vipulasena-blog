@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePrefs, pick } from '@/lib/prefs';
 import type { Article, Folder, Section } from '@/lib/types';
@@ -30,6 +30,7 @@ export function TopicPage({
 }) {
   const { t, lang, countLabel } = usePrefs();
   const [query, setQuery] = useState('');
+  const firstCard = useRef<HTMLLIElement>(null);
   const toast = useToast();
   const copy = SECTION_PRESENTATION[section];
   const needle = query.trim().toLowerCase();
@@ -57,6 +58,59 @@ export function TopicPage({
   const listed = searching ? matches : articles.filter((a) => !a.folder_id);
 
   const searchLabel = t(copy.search);
+
+  useEffect(() => {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (!firstCard.current || reducedMotion.matches || window.location.hash) return;
+
+    let frame = 0;
+    const listeners = new AbortController();
+    const timer = window.setTimeout(() => {
+      const card = firstCard.current;
+      const startY = window.scrollY;
+      if (!card || startY > 1) {
+        stop();
+        return;
+      }
+
+      const started = performance.now();
+      const step = (now: number) => {
+        // Re-measure as fonts and other page content settle.
+        const viewportHeight = window.innerHeight;
+        const { top, height } = card.getBoundingClientRect();
+        const previewHeight = Math.min(height, viewportHeight / 3, 180);
+        const currentY = window.scrollY;
+        const endY = Math.min(
+          Math.ceil(currentY + top + previewHeight + 24 - viewportHeight),
+          document.documentElement.scrollHeight - viewportHeight,
+        );
+        if (endY <= currentY) {
+          stop();
+          return;
+        }
+        const progress = Math.min(1, (now - started) / 1400);
+        const eased = progress * progress * (3 - 2 * progress);
+        window.scrollTo({ top: Math.max(currentY, startY + (endY - startY) * eased), behavior: 'instant' });
+        if (progress < 1) frame = window.requestAnimationFrame(step);
+        else stop();
+      };
+      frame = window.requestAnimationFrame(step);
+    }, 550);
+
+    function stop() {
+      window.clearTimeout(timer);
+      window.cancelAnimationFrame(frame);
+      listeners.abort();
+    }
+
+    const options = { passive: true, signal: listeners.signal };
+    for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'popstate']) {
+      window.addEventListener(event, stop, options);
+    }
+    reducedMotion.addEventListener('change', stop, options);
+
+    return stop;
+  }, [section]);
 
   return (
     <div className={`topic-view ${copy.className}`}>
@@ -101,7 +155,7 @@ export function TopicPage({
             <h2 className="group-head">{t('inFolders')}</h2>
             <ol className="folder-grid">
               {folders.map((folder, i) => (
-                <li key={folder.id}>
+                <li key={folder.id} ref={i === 0 ? firstCard : undefined}>
                   <FolderCard folder={folder} index={i} />
                 </li>
               ))}
@@ -114,8 +168,8 @@ export function TopicPage({
         )}
 
         <ol className="article-list">
-          {listed.map((article) => (
-            <li key={article.id}>
+          {listed.map((article, i) => (
+            <li key={article.id} ref={!showFolders && i === 0 ? firstCard : undefined}>
               <ArticleLink
                 article={article}
                 section={section}
