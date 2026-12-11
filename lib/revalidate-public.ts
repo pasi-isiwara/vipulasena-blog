@@ -6,7 +6,7 @@ export function refreshPublicPages(section?: Section) {
   revalidatePath('/media');
   for (const target of section ? [section] : SECTIONS) {
     revalidatePath('/' + SECTION_PATH[target]);
+    revalidatePath(`/${SECTION_PATH[target]}/[folder]`, 'page');
   }
-  if (!section || section === 'education') revalidatePath('/education/[folder]', 'page');
   revalidatePath('/admin');
 }

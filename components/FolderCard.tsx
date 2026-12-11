@@ -2,14 +2,14 @@
 
 import Link from 'next/link';
 import { usePrefs, pick } from '@/lib/prefs';
-import type { Folder } from '@/lib/types';
+import { SECTION_PATH, type Folder } from '@/lib/types';
+import { SECTION_PRESENTATION } from './section-presentation';
 
 const ARROW = (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
 );
 
-/** The drawing on a folder card: an open folder over the Education page's
- *  graph paper, with the papers inside hinted at. */
+/** An open folder with papers peeking out. */
 function FolderArt({ index }: { index: number }) {
   return (
     <svg className="folder-art" viewBox="0 0 120 90" aria-hidden="true" focusable="false">
@@ -30,16 +30,17 @@ export function FolderCard({ folder, index }: { folder: Folder; index: number })
   const { lang, countLabel } = usePrefs();
   const title = pick(lang, folder.title_en, folder.title_si);
   const desc = pick(lang, folder.desc_en, folder.desc_si);
+  const { noun, nounPlural } = SECTION_PRESENTATION[folder.section];
 
   return (
-    <Link className="folder" href={`/education/${folder.id}`}>
+    <Link className="folder" href={`/${SECTION_PATH[folder.section]}/${folder.id}`}>
       <span className="folder-thumb">
         <FolderArt index={index} />
       </span>
       <span className="folder-body">
         <span className="folder-title">{title}</span>
         <span className="folder-meta">
-          {countLabel(folder.article_count, 'nounEdu', 'nounEduPlural')}
+          {countLabel(folder.article_count, noun, nounPlural)}
         </span>
         {desc && <span className="folder-desc">{desc}</span>}
       </span>

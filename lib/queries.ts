@@ -27,13 +27,13 @@ export async function listFolders(section: Section): Promise<Folder[]> {
   `) as Folder[];
 }
 
-export async function getFolder(id: string): Promise<Folder | null> {
+export async function getFolder(section: Section, id: string): Promise<Folder | null> {
   const rows = (await sql`
     select f.id, f.section, f.title_en, f.desc_en, f.title_si, f.desc_si, f.sort_order,
            (select count(*)::int from articles a
              where a.folder_id = f.id and a.published = true) as article_count
     from folders f
-    where f.id = ${id}
+    where f.section = ${section} and f.id = ${id}
   `) as Folder[];
   return rows[0] ?? null;
 }

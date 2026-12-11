@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { signOut } from 'next-auth/react';
 import type { Album, Article, Folder, Photo, Question, Section, VisitTotals } from '@/lib/types';
-import { SECTIONS_WITH_FOLDERS } from '@/lib/types';
+import { SECTION_PATH } from '@/lib/types';
 import {
   deleteArticle,
   deleteAlbum,
@@ -28,11 +28,6 @@ const SECTION_NAMES: Record<Section, string> = {
   education: 'Education',
   general: 'General thoughts',
   kids: 'Children’s books',
-};
-const SECTION_PAGES: Record<Section, string> = {
-  education: '/education',
-  general: '/general-thoughts',
-  kids: '/childrens-books',
 };
 
 type Tab = 'overview' | Section | 'media' | 'questions';
@@ -152,10 +147,6 @@ export function AdminApp({
     tab === 'education' || tab === 'general' || tab === 'kids'
       ? folders.filter((f) => f.section === tab)
       : [];
-  const sectionHasFolders =
-    tab === 'education' || tab === 'general' || tab === 'kids'
-      ? SECTIONS_WITH_FOLDERS.includes(tab)
-      : false;
   const folderName = (id: string | null) =>
     id ? (folders.find((f) => f.id === id)?.title_en ?? null) : null;
   const albumPhotos = currentAlbum ? photosIn(currentAlbum.id) : [];
@@ -266,16 +257,14 @@ export function AdminApp({
                 text={`${plural(sectionArticles.length, 'article', 'articles')}. Use the arrows to set the order on the website.`}
                     actions={
                       <>
-                        <Link className="btn-ghost" href={SECTION_PAGES[tab]}>See this page</Link>
-                        {sectionHasFolders && (
-                          <button
-                            type="button"
-                            className="btn-ghost"
-                            onClick={() => setEditing({ kind: 'folder', folder: null, section: tab })}
-                          >
-                            Add folder
-                          </button>
-                        )}
+                        <Link className="btn-ghost" href={`/${SECTION_PATH[tab]}`}>See this page</Link>
+                        <button
+                          type="button"
+                          className="btn-ghost"
+                          onClick={() => setEditing({ kind: 'folder', folder: null, section: tab })}
+                        >
+                          Add folder
+                        </button>
                         <button
                           type="button"
                           className="btn"
@@ -286,7 +275,7 @@ export function AdminApp({
                       </>
                     }
                   />
-                  {sectionHasFolders && sectionFolders.length > 0 && (
+                  {sectionFolders.length > 0 && (
                     <>
                       <h2 className="adm-h2">Folders</h2>
                       <ol className="adm-list">
@@ -300,7 +289,7 @@ export function AdminApp({
                                 <span className="adm-tag">
                                   {plural(folder.article_count, 'article', 'articles')}
                                 </span>
-                                <span className="adm-tag">/{SECTION_PAGES[tab].slice(1)}/{folder.id}</span>
+                                <span className="adm-tag">/{SECTION_PATH[tab]}/{folder.id}</span>
                               </span>
                             </span>
                             <span className="adm-row-actions">
@@ -351,11 +340,9 @@ export function AdminApp({
                                 {article.doc_url ? 'Document attached' : 'No document yet'}
                               </span>
                               {!article.title_si && <span className="adm-tag">No Sinhala title</span>}
-                              {sectionHasFolders && (
-                                <span className="adm-tag">
-                                  {folderName(article.folder_id) ?? 'Not in a folder'}
-                                </span>
-                              )}
+                              <span className="adm-tag">
+                                {folderName(article.folder_id) ?? 'Not in a folder'}
+                              </span>
                             </span>
                           </span>
                           <span className="adm-row-actions">

@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { sql } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
 import { refreshPublicPages } from '@/lib/revalidate-public';
-import { SECTIONS, type Section } from '@/lib/types';
+import { slug } from '@/lib/slug';
+import { SECTIONS, SECTION_PATH, type Section } from '@/lib/types';
 
 /* Every action here starts with requireAdmin(), so a request that is not from a
    signed-in admin fails before it touches the database. */
@@ -139,15 +140,6 @@ export async function deleteArticle(id: string): Promise<Result> {
   }
 }
 
-/** Turns a name into the short, readable id that goes in the address. */
-function slug(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40);
-}
-
 /* ---------- Folders ---------- */
 
 const FolderInput = z.object({
@@ -178,7 +170,7 @@ export async function saveFolder(form: FormData): Promise<Result> {
           title_si = ${parsed.title_si}, desc_si = ${parsed.desc_si}
         where id = ${parsed.id}
       `;
-      revalidatePath(`/education/${parsed.id}`);
+      revalidatePath(`/${SECTION_PATH[parsed.section]}/${parsed.id}`);
       refreshPublicPages(parsed.section);
       return { ok: true, id: parsed.id };
     }
@@ -212,7 +204,7 @@ export async function deleteFolder(id: string): Promise<Result> {
       delete from folders where id = ${id} returning section
     `) as { section: Section }[];
     if (rows[0]) {
-      revalidatePath(`/education/${id}`);
+      revalidatePath(`/${SECTION_PATH[rows[0].section]}/${id}`);
       refreshPublicPages(rows[0].section);
     }
     return { ok: true };

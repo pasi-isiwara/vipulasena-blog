@@ -2,7 +2,8 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { sql } from '@/lib/db';
 import { refreshPublicPages } from '@/lib/revalidate-public';
-import { SECTIONS, SECTIONS_WITH_FOLDERS } from '@/lib/types';
+import { slug } from '@/lib/slug';
+import { SECTIONS } from '@/lib/types';
 
 const SheetPost = z.object({
   id: z.uuid({ error: 'Post ID must be a UUID.' }),
@@ -44,34 +45,37 @@ export async function POST(request: Request) {
   }
 
   const { id, section, folder, title_en, doc_url, title_si, desc_en, desc_si } = parsed.data;
-  if (folder && !SECTIONS_WITH_FOLDERS.includes(section)) {
-    return Response.json({ error: 'Clear the folder for this section.' }, { status: 422 });
-  }
   try {
-    let folderId: string | null = null;
-    if (folder) {
-      const matches = (await sql`
-        select id from folders
-        where section = ${section} and (id = ${folder} or lower(title_en) = lower(${folder}))
-        order by (id = ${folder}) desc
-        limit 2
-      `) as { id: string }[];
-      if (!matches.length) {
-        return Response.json({ error: 'Folder not found in this section. Check its name or ID.' }, { status: 422 });
-      }
-      if (matches.length > 1 && matches[0].id !== folder) {
-        return Response.json({ error: 'Several folders have this name. Enter the folder ID.' }, { status: 422 });
-      }
-      folderId = matches[0].id;
-    }
-
+    const folderSlug = slug(folder) || 'folder';
     // The Sheet writes the UUID before sending the request, so a retry updates the same post.
-    await sql`
+    const publish = sql`
+      with matching_folders as (
+        select id, id = ${folder} as exact_id from folders
+        where ${folder} <> '' and section = ${section}
+          and (id = ${folder} or lower(title_en) = lower(${folder}))
+        order by exact_id desc
+        limit 2
+      ), new_folder as (
+        insert into folders (id, section, title_en, sort_order)
+        select case when exists (select 1 from folders where id = ${folderSlug})
+                 then ${folderSlug} || '-' || left(gen_random_uuid()::text, 8)
+                 else ${folderSlug} end,
+               ${section}, ${folder},
+               (select coalesce(max(sort_order), 0) + 1 from folders where section = ${section})
+        where ${folder} <> '' and not exists (select 1 from matching_folders)
+        returning id
+      ), selected_folder as (
+        select id from matching_folders
+        where exact_id or (select count(*) from matching_folders) = 1
+        union all
+        select id from new_folder
+      )
       insert into articles
         (id, section, folder_id, title_en, doc_url, title_si, desc_en, desc_si, published, sort_order)
-      values
-        (${id}, ${section}, ${folderId}, ${title_en}, ${doc_url}, ${title_si}, ${desc_en}, ${desc_si}, true,
-          (select coalesce(max(sort_order), 0) + 1 from articles where section = ${section}))
+      select ${id}::uuid, ${section}, (select id from selected_folder),
+             ${title_en}, ${doc_url}, ${title_si}, ${desc_en}, ${desc_si}, true,
+             (select coalesce(max(sort_order), 0) + 1 from articles where section = ${section})
+      where ${folder} = '' or exists (select 1 from selected_folder)
       on conflict (id) do update set
         section = excluded.section,
         folder_id = excluded.folder_id,
@@ -83,7 +87,16 @@ export async function POST(request: Request) {
         published = true,
         sort_order = case when articles.section = excluded.section
           then articles.sort_order else excluded.sort_order end
+      returning id
     `;
+
+    // Take the lock before looking up the name so concurrent writes cannot create the same folder.
+    const rows = folder
+      ? (await sql.transaction([sql`lock table folders in share row exclusive mode`, publish]))[1]
+      : await publish;
+    if (!rows.length) {
+      return Response.json({ error: 'Several folders have this name. Enter the folder ID.' }, { status: 422 });
+    }
 
     refreshPublicPages();
     return Response.json({ id });

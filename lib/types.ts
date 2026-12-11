@@ -9,10 +9,6 @@ export const SECTION_PATH: Record<Section, string> = {
   kids: 'childrens-books',
 };
 
-/** Sections whose articles can be grouped into folders. The folders table
- *  allows any section, but only these offer folders in the admin. */
-export const SECTIONS_WITH_FOLDERS: Section[] = ['education'];
-
 export type Folder = {
   id: string;
   section: Section;

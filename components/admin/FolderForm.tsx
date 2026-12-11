@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import type { Folder, Section } from '@/lib/types';
+import { SECTION_PATH, type Folder, type Section } from '@/lib/types';
 import { saveFolder } from '@/app/admin/actions';
 import { Drawer } from './Drawer';
 
@@ -69,7 +69,7 @@ export function FolderForm({
 
       {folder && (
         <span className="adm-hint">
-          The folder&rsquo;s address stays <code>/education/{folder.id}</code> when you rename it,
+          The folder&rsquo;s address stays <code>/{SECTION_PATH[folder.section]}/{folder.id}</code> when you rename it,
           so links already shared keep working.
         </span>
       )}

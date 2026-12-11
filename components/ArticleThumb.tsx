@@ -94,7 +94,7 @@ export function ArticleThumb({ section, index }: { section: Section; index: numb
   // Children's books cycle through four pastel backgrounds
   const bg = section === 'kids' ? `th-bg th-k${(index % 4) + 1}` : 'th-bg';
   return (
-    <svg viewBox="0 0 120 90" aria-hidden="true" focusable="false">
+    <svg viewBox="0 0 120 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
       <rect className={bg} width="120" height="90" />
       <Deco section={section} />
       <g className="th-ln" transform="translate(36 21) scale(2)">

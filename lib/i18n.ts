@@ -82,7 +82,7 @@ export const EN = {
   folderNounPlural: 'folders',
   inFolders: 'Grouped by topic',
   looseArticles: 'Everything else',
-  openFolder: 'Open',
+  open: 'Open',
   folderEmpty: 'Nothing has been put in this folder yet.',
   allOf: 'Back to',
 

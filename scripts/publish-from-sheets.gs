@@ -61,6 +61,7 @@ function publishSelectedRows() {
   let skipped = 0;
   try {
     const posts = sheet.getRange(8, 2, lastRow - 7, BLOG_POST_HEADERS.length).getDisplayValues();
+    const statusFormulas = sheet.getRange(8, 6, lastRow - 7, 1).getFormulas();
     const idCounts = new Map();
     for (const post of posts) {
       const id = post[8].trim().toLowerCase();
@@ -70,15 +71,31 @@ function publishSelectedRows() {
     for (const row of Array.from(selectedRows).sort((a, b) => a - b)) {
       const [sectionName, folder, title, pdf, status, sinhalaTitle, description, sinhalaDescription, postId] =
         posts[row - 8].map(value => value.trim());
+      const resultCell = sheet.getRange(row, 11);
+      const section = BLOG_POST_SECTIONS.get(sectionName.toLowerCase().replace(/’/g, "'"));
+      const issues = [];
+      if (!section) issues.push('Choose a section in B' + row + '.');
+      if (!title) issues.push('Enter an English title in D' + row + '.');
+      if (pdf === 'https://example.com/worksheet.pdf') {
+        issues.push('Replace the sample PDF link in E' + row + '.');
+      } else if (!/^https:\/\/\S+$/i.test(pdf)) {
+        issues.push('Paste the full HTTPS PDF link in E' + row + '.');
+      }
+
       if (status !== 'Ready to publish') {
+        if (!statusFormulas[row - 8][0]) {
+          issues.push('Restore the Editorial status formula in F' + row + ' from a nearby working row.');
+        } else if (!issues.length) {
+          issues.push('F' + row + ' shows ' + (status ? '“' + status + '”' : 'a blank status') +
+            '. Check its formula and make sure it refers to row ' + row + '.');
+        }
+        resultCell.setValue('Skipped: ' + issues.join(' '));
         skipped++;
         continue;
       }
 
-      const resultCell = sheet.getRange(row, 11);
-      const section = BLOG_POST_SECTIONS.get(sectionName.toLowerCase().replace(/’/g, "'"));
-      if (!section || !title || !/^https:\/\/\S+$/i.test(pdf) || pdf === 'https://example.com/worksheet.pdf') {
-        resultCell.setValue('Error: Enter a section, English title and HTTPS PDF link.');
+      if (issues.length) {
+        resultCell.setValue('Error: ' + issues.join(' '));
         failed++;
         continue;
       }
@@ -109,6 +126,10 @@ function publishSelectedRows() {
         const code = response.getResponseCode();
         const content = response.getContentText().trim();
         const body = content.startsWith('{') ? JSON.parse(content) : null;
+        if (code === 422 && body?.error === 'Folder not found in this section. Check its name or ID.') {
+          throw new Error(`Folder “${folder}” was not found. Check C${row}, or sign in at ${blogUrl}/admin, ` +
+            `choose ${sectionName} → Add folder, and create it with the name from C${row}. Then publish this row again.`);
+        }
         if (code !== 200 || body?.id !== id) {
           throw new Error(body?.error || `The blog returned HTTP ${code}. Check BLOG_URL and deployment.`);
         }

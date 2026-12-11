@@ -77,8 +77,9 @@ the image directly. The database stores the URLs.
    choose **Blog → Publish selected rows**. Approve Google's permissions prompt
    on first use. Check **Publish result** for each row.
 
-For an Education folder, enter its existing English name or folder ID. Keep the
-generated **Post ID** when changing or retrying a post. To create a new post
+In column C, enter an existing folder's English name or ID, or enter a new name
+to create a folder in the row's section when publishing. Keep the generated
+**Post ID** when changing or retrying a post. To create a new post
 from a copied row, clear **Post ID** and **Publish result** in the copy.
 
 ### 5. Run
@@ -99,7 +100,7 @@ npm run typecheck
 | `app/layout.tsx` | The page shell: fonts, language and theme, header, footer |
 | `app/page.tsx`, `app/home-content.tsx` | Home: introduction, collection cards, citation notice, question form |
 | `app/education`, `app/general-thoughts`, `app/childrens-books` | The three article pages, one `TopicPage` each |
-| `app/education/[folder]` | The articles inside one Education folder |
+| `[folder]` route under each section | The articles inside one folder |
 | `app/media`, `app/media/[album]` | Albums, and the photos in one album with the lightbox |
 | `app/admin` | The admin area, its sign-in and its server actions |
 | `app/api/questions`, `app/api/visits` | The question form and the visitor counter |

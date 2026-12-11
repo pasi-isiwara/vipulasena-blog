@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import type { Article, Folder, Section } from '@/lib/types';
-import { SECTIONS_WITH_FOLDERS } from '@/lib/types';
 import { saveArticle } from '@/app/admin/actions';
 import { Drawer } from './Drawer';
 
@@ -31,9 +30,7 @@ export function ArticleForm({
   // The folder list follows the section chosen in this form, not the tab
   // the article was opened from.
   const [chosenSection, setChosenSection] = useState<Section>(article?.section ?? section);
-  const foldersHere = SECTIONS_WITH_FOLDERS.includes(chosenSection)
-    ? folders.filter((f) => f.section === chosenSection)
-    : [];
+  const foldersHere = folders.filter((f) => f.section === chosenSection);
 
   async function onSubmit(form: HTMLFormElement) {
     setSaving(true);
@@ -84,7 +81,7 @@ export function ArticleForm({
           <span>Folder</span>
           <select
             name="folder_id"
-            defaultValue={article?.folder_id ?? ''}
+            defaultValue={article?.section === chosenSection ? (article.folder_id ?? '') : ''}
             key={chosenSection}
           >
             <option value="">No folder, show it in the section itself</option>

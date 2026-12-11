@@ -3,18 +3,11 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePrefs, pick } from '@/lib/prefs';
-import type { Key } from '@/lib/i18n';
 import type { Article, Folder, Section } from '@/lib/types';
 import { FolderCard } from './FolderCard';
 import { ArticleThumb } from './ArticleThumb';
 import { useToast } from './Toast';
-import { EducationArt } from './art/EducationArt';
-import { GeneralArt } from './art/GeneralArt';
-import { KidsArt } from './art/KidsArt';
-
-const ARROW = (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-);
+import { SECTION_PRESENTATION } from './section-presentation';
 
 const BACK = (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
@@ -23,50 +16,6 @@ const BACK = (
 const SEARCH = (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M16.5 16.5L21 21" /></svg>
 );
-
-type Copy = {
-  className: string;
-  art: React.ReactNode;
-  title: Key;
-  lead: Key;
-  search: Key;
-  type: Key;
-  noun: Key;
-  nounPlural: Key;
-};
-
-const COPY: Record<Section, Copy> = {
-  education: {
-    className: 'topic--edu',
-    art: <EducationArt />,
-    title: 'navEdu',
-    lead: 'eduDesc',
-    search: 'searchEdu',
-    type: 'typeEdu',
-    noun: 'nounEdu',
-    nounPlural: 'nounEduPlural',
-  },
-  general: {
-    className: 'topic--acad',
-    art: <GeneralArt />,
-    title: 'navGeneral',
-    lead: 'generalDesc',
-    search: 'searchGeneral',
-    type: 'typeGeneral',
-    noun: 'nounGeneral',
-    nounPlural: 'nounGeneralPlural',
-  },
-  kids: {
-    className: 'topic--kids',
-    art: <KidsArt />,
-    title: 'navKids',
-    lead: 'kidsDesc',
-    search: 'searchKids',
-    type: 'typeKids',
-    noun: 'nounKids',
-    nounPlural: 'nounKidsPlural',
-  },
-};
 
 export function TopicPage({
   section,
@@ -82,7 +31,7 @@ export function TopicPage({
   const { t, lang, countLabel } = usePrefs();
   const [query, setQuery] = useState('');
   const toast = useToast();
-  const copy = COPY[section];
+  const copy = SECTION_PRESENTATION[section];
   const needle = query.trim().toLowerCase();
 
   const matches = useMemo(() => {
@@ -209,7 +158,7 @@ export function ArticleLink({
   typeLabel: string;
   onNoDocument: () => void;
 }) {
-  const { lang } = usePrefs();
+  const { lang, t } = usePrefs();
   const title = pick(lang, article.title_en, article.title_si);
   const desc = pick(lang, article.desc_en, article.desc_si);
   const doc = article.doc_url;
@@ -229,9 +178,7 @@ export function ArticleLink({
         <span className="article-title">{title}</span>
         <span className="article-desc">{desc}</span>
       </span>
-      <span className="go" aria-hidden="true">
-        {ARROW}
-      </span>
+      <span className="article-open">{t('open')}</span>
     </>
   );
 
