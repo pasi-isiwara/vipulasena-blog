@@ -60,6 +60,10 @@ Drive, set the PDF's access to **Anyone with the link → Viewer** so readers ca
 open it. For article preview images and album photos, use public URLs that serve
 the image directly. The database stores the URLs.
 
+Articles open in the blog's document viewer. Public Google Docs links are read as
+PDFs. Public Google Drive PDF and DOCX links also work when viewers are allowed to
+download the file. Readers can open the original link if the preview is unavailable.
+
 #### Publish posts from Google Sheets
 
 1. Generate a random token with

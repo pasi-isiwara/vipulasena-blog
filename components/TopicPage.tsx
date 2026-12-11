@@ -184,9 +184,9 @@ export function ArticleLink({
 
   if (doc) {
     return (
-      <a className="article" href={doc} target="_blank" rel="noopener">
+      <Link className="article" href={`/read/${article.id}`}>
         {inner}
-      </a>
+      </Link>
     );
   }
   return (

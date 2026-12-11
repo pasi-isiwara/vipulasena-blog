@@ -15,6 +15,14 @@ export async function listArticles(section: Section): Promise<Article[]> {
   `) as Article[];
 }
 
+export async function getPublishedDocument(id: string) {
+  const rows = (await sql`
+    select section, folder_id, title_en, title_si, doc_url
+    from articles where id = ${id} and published = true and doc_url <> ''
+  `) as Pick<Article, 'section' | 'folder_id' | 'title_en' | 'title_si' | 'doc_url'>[];
+  return rows[0] ?? null;
+}
+
 /** The folders in a section, each with the number of published articles in it. */
 export async function listFolders(section: Section): Promise<Folder[]> {
   return (await sql`
