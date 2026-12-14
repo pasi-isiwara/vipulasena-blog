@@ -86,6 +86,15 @@ to create a folder in the row's section when publishing. Keep the generated
 **Post ID** when changing or retrying a post. To create a new post
 from a copied row, clear **Post ID** and **Publish result** in the copy.
 
+To update a post, keep its **Post ID** and edit the row's title, document URL,
+description, section, or folder. Keep **Editorial status** at **Ready to publish**
+and choose **Blog → Update selected posts**. For automatic updates, have the
+sheet owner choose **Blog → Enable automatic post updates** once and approve the
+permissions prompt. Edits on **Posts** then update the existing blog post, and
+**Publish result** shows the outcome. If an automatic update fails, select those
+rows and run **Update selected posts** to retry. New rows still use **Publish
+selected rows**.
+
 ### 5. Run
 
 ```bash

@@ -13,53 +13,94 @@ const BLOG_POST_SECTIONS = new Map([
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Blog')
     .addItem('Publish selected rows', 'publishSelectedRows')
+    .addItem('Update selected posts', 'updateSelectedPosts')
+    .addItem('Enable automatic post updates', 'enableAutomaticPostUpdates')
     .addToUi();
 }
 
 function publishSelectedRows() {
+  saveSelectedPosts(false);
+}
+
+function updateSelectedPosts() {
+  saveSelectedPosts(true);
+}
+
+function saveSelectedPosts(updateOnly) {
   const ui = SpreadsheetApp.getUi();
-  const sheet = SpreadsheetApp.getActiveSheet();
-  if (sheet.getName() !== 'Posts') {
-    ui.alert('Open the Posts tab and select the rows to publish.');
-    return;
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const selection = spreadsheet.getActiveRangeList();
+  try {
+    const { saved, skipped, failed } = savePostRows(
+      spreadsheet.getActiveSheet(), selection ? selection.getRanges() : [], updateOnly,
+    );
+    ui.alert(`${updateOnly ? 'Updated' : 'Published'} ${saved}. Skipped ${skipped}. Failed ${failed}. See Publish result for row details.`);
+  } catch (error) {
+    ui.alert(error.message);
+  }
+}
+
+function enableAutomaticPostUpdates() {
+  const ui = SpreadsheetApp.getUi();
+  try {
+    const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+    validatePostsSheet(spreadsheet.getSheetByName('Posts'));
+    getBlogConfig();
+    const exists = ScriptApp.getProjectTriggers().some(trigger =>
+      trigger.getHandlerFunction() === 'updateEditedPosts' && trigger.getTriggerSourceId() === spreadsheet.getId());
+    if (!exists) ScriptApp.newTrigger('updateEditedPosts').forSpreadsheet(spreadsheet).onEdit().create();
+    ui.alert('Automatic post updates are enabled for the Posts tab.');
+  } catch (error) {
+    ui.alert(error.message);
+  }
+}
+
+function updateEditedPosts(event) {
+  const range = event.range;
+  const sheet = range.getSheet();
+  if (sheet.getName() !== 'Posts' || range.getLastRow() < 8 || range.getLastColumn() < 2 || range.getColumn() > 9) return;
+  savePostRows(sheet, [range], true);
+}
+
+function validatePostsSheet(sheet) {
+  if (!sheet || sheet.getName() !== 'Posts') {
+    throw new Error('Open the Posts tab and select the post rows.');
   }
   const headers = sheet.getRange(7, 2, 1, BLOG_POST_HEADERS.length).getDisplayValues()[0];
   if (!BLOG_POST_HEADERS.every((header, index) => header === headers[index].trim())) {
-    ui.alert('The Posts headings in B7:K7 do not match the publishing template.');
-    return;
+    throw new Error('The Posts headings in B7:K7 do not match the publishing template.');
   }
+}
 
+function getBlogConfig() {
   const properties = PropertiesService.getScriptProperties();
   const blogUrl = (properties.getProperty('BLOG_URL') || '').trim().replace(/\/+$/, '');
   const token = properties.getProperty('SHEETS_PUBLISH_TOKEN') || '';
   if (!/^https:\/\/[^/?#@\s]+$/i.test(blogUrl) || token.length < 32) {
-    ui.alert('Set BLOG_URL to the deployed HTTPS blog address and add SHEETS_PUBLISH_TOKEN in Script properties.');
-    return;
+    throw new Error('Set BLOG_URL to the deployed HTTPS blog address and add SHEETS_PUBLISH_TOKEN in Script properties.');
   }
+  return { blogUrl, token };
+}
 
-  const selection = SpreadsheetApp.getActiveSpreadsheet().getActiveRangeList();
-  const lastRow = sheet.getLastRow();
-  const selectedRows = new Set();
-  for (const range of selection ? selection.getRanges() : []) {
-    const end = Math.min(range.getLastRow(), lastRow);
-    for (let row = Math.max(range.getRow(), 8); row <= end; row++) {
-      selectedRows.add(row);
-    }
-  }
-  if (!selectedRows.size) {
-    ui.alert('Select at least one post row below the headings.');
-    return;
-  }
-
+function savePostRows(sheet, ranges, updateOnly) {
+  validatePostsSheet(sheet);
+  const { blogUrl, token } = getBlogConfig();
   const lock = LockService.getDocumentLock();
-  if (!lock.tryLock(1000)) {
-    ui.alert('Another publish is running. Try again when it finishes.');
-    return;
+  if (!lock.tryLock(10000)) {
+    throw new Error('Another blog update is running. Use Update selected posts to retry.');
   }
-  let published = 0;
+  let saved = 0;
   let failed = 0;
   let skipped = 0;
   try {
+    const lastRow = sheet.getLastRow();
+    const selectedRows = new Set();
+    for (const range of ranges) {
+      const end = Math.min(range.getLastRow(), lastRow);
+      for (let row = Math.max(range.getRow(), 8); row <= end; row++) selectedRows.add(row);
+    }
+    if (!selectedRows.size) throw new Error('Select at least one post row below the headings.');
+
     const posts = sheet.getRange(8, 2, lastRow - 7, BLOG_POST_HEADERS.length).getDisplayValues();
     const statusFormulas = sheet.getRange(8, 6, lastRow - 7, 1).getFormulas();
     const idCounts = new Map();
@@ -71,6 +112,10 @@ function publishSelectedRows() {
     for (const row of Array.from(selectedRows).sort((a, b) => a - b)) {
       const [sectionName, folder, title, pdf, status, sinhalaTitle, description, sinhalaDescription, postId] =
         posts[row - 8].map(value => value.trim());
+      if (updateOnly && !postId) {
+        skipped++;
+        continue;
+      }
       const resultCell = sheet.getRange(row, 11);
       const section = BLOG_POST_SECTIONS.get(sectionName.toLowerCase().replace(/’/g, "'"));
       const issues = [];
@@ -105,15 +150,20 @@ function publishSelectedRows() {
         continue;
       }
 
+      const current = sheet.getRange(row, 2, 1, BLOG_POST_HEADERS.length - 1).getDisplayValues()[0];
+      if (!current.every((value, index) => value === posts[row - 8][index])) {
+        skipped++;
+        continue;
+      }
       const id = postId.toLowerCase() || Utilities.getUuid();
       if (!postId) sheet.getRange(row, 10).setValue(id);
-      resultCell.setValue('Publishing…');
+      resultCell.setValue(updateOnly ? 'Updating…' : 'Publishing…');
       // Save the ID before sending so a timeout or lost response can be retried safely.
       SpreadsheetApp.flush();
 
       try {
         const response = UrlFetchApp.fetch(blogUrl + '/api/sheets/publish', {
-          method: 'post',
+          method: updateOnly ? 'patch' : 'post',
           contentType: 'application/json',
           headers: { Authorization: 'Bearer ' + token },
           payload: JSON.stringify({
@@ -133,10 +183,14 @@ function publishSelectedRows() {
         if (code !== 200 || body?.id !== id) {
           throw new Error(body?.error || `The blog returned HTTP ${code}. Check BLOG_URL and deployment.`);
         }
-        resultCell.setValue('Published');
-        published++;
+        if (sheet.getRange(row, 10).getDisplayValue().trim().toLowerCase() === id) {
+          resultCell.setValue(updateOnly ? 'Updated' : 'Published');
+        }
+        saved++;
       } catch (error) {
-        resultCell.setValue('Error: ' + (error instanceof Error ? error.message : 'Please retry this row.'));
+        if (sheet.getRange(row, 10).getDisplayValue().trim().toLowerCase() === id) {
+          resultCell.setValue('Error: ' + (error instanceof Error ? error.message : 'Please retry this row.'));
+        }
         failed++;
       }
     }
@@ -147,5 +201,5 @@ function publishSelectedRows() {
       lock.releaseLock();
     }
   }
-  ui.alert(`Published ${published}. Skipped ${skipped}. Failed ${failed}. See Publish result for row details.`);
+  return { saved, skipped, failed };
 }

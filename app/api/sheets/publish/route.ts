@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { sql } from '@/lib/db';
 import { refreshPublicPages } from '@/lib/revalidate-public';
@@ -25,6 +26,14 @@ function digest(value: string) {
 }
 
 export async function POST(request: Request) {
+  return saveSheetPost(request, false);
+}
+
+export async function PATCH(request: Request) {
+  return saveSheetPost(request, true);
+}
+
+async function saveSheetPost(request: Request, updateOnly: boolean) {
   const key = process.env.SHEETS_PUBLISH_TOKEN;
   if (!key || key.length < 32) {
     return Response.json({ error: 'Sheet publishing is not configured on the blog.' }, { status: 503 });
@@ -44,12 +53,15 @@ export async function POST(request: Request) {
     return Response.json({ error }, { status: 400 });
   }
 
-  const { id, section, folder, title_en, doc_url, title_si, desc_en, desc_si } = parsed.data;
+  const { section, folder, title_en, doc_url, title_si, desc_en, desc_si } = parsed.data;
+  const id = parsed.data.id.toLowerCase();
   try {
     const folderSlug = slug(folder) || 'folder';
     // The Sheet writes the UUID before sending the request, so a retry updates the same post.
-    const publish = sql`
-      with matching_folders as (
+    const save = sql`
+      with existing_post as (
+        select id from articles where ${updateOnly} and id = ${id}::uuid for update
+      ), matching_folders as (
         select id, id = ${folder} as exact_id from folders
         where ${folder} <> '' and section = ${section}
           and (id = ${folder} or lower(title_en) = lower(${folder}))
@@ -63,43 +75,52 @@ export async function POST(request: Request) {
                ${section}, ${folder},
                (select coalesce(max(sort_order), 0) + 1 from folders where section = ${section})
         where ${folder} <> '' and not exists (select 1 from matching_folders)
+          and (not ${updateOnly} or exists (select 1 from existing_post))
         returning id
       ), selected_folder as (
         select id from matching_folders
         where exact_id or (select count(*) from matching_folders) = 1
         union all
         select id from new_folder
+      ), saved_post as (
+        insert into articles
+          (id, section, folder_id, title_en, doc_url, title_si, desc_en, desc_si, published, sort_order)
+        select ${id}::uuid, ${section}, (select id from selected_folder),
+               ${title_en}, ${doc_url}, ${title_si}, ${desc_en}, ${desc_si}, true,
+               (select coalesce(max(sort_order), 0) + 1 from articles where section = ${section})
+        where (${folder} = '' or exists (select 1 from selected_folder))
+          and (not ${updateOnly} or exists (select 1 from existing_post))
+        on conflict (id) do update set
+          section = excluded.section,
+          folder_id = excluded.folder_id,
+          title_en = excluded.title_en,
+          doc_url = excluded.doc_url,
+          title_si = excluded.title_si,
+          desc_en = excluded.desc_en,
+          desc_si = excluded.desc_si,
+          published = case when ${updateOnly} then articles.published else true end,
+          sort_order = case when articles.section = excluded.section
+            then articles.sort_order else excluded.sort_order end
+        returning id
       )
-      insert into articles
-        (id, section, folder_id, title_en, doc_url, title_si, desc_en, desc_si, published, sort_order)
-      select ${id}::uuid, ${section}, (select id from selected_folder),
-             ${title_en}, ${doc_url}, ${title_si}, ${desc_en}, ${desc_si}, true,
-             (select coalesce(max(sort_order), 0) + 1 from articles where section = ${section})
-      where ${folder} = '' or exists (select 1 from selected_folder)
-      on conflict (id) do update set
-        section = excluded.section,
-        folder_id = excluded.folder_id,
-        title_en = excluded.title_en,
-        doc_url = excluded.doc_url,
-        title_si = excluded.title_si,
-        desc_en = excluded.desc_en,
-        desc_si = excluded.desc_si,
-        published = true,
-        sort_order = case when articles.section = excluded.section
-          then articles.sort_order else excluded.sort_order end
-      returning id
+      select (select id from saved_post) as id, exists (select 1 from existing_post) as post_exists
     `;
 
     // Take the lock before looking up the name so concurrent writes cannot create the same folder.
-    const rows = folder
-      ? (await sql.transaction([sql`lock table folders in share row exclusive mode`, publish]))[1]
-      : await publish;
-    if (!rows.length) {
+    const [saved] = folder
+      ? (await sql.transaction([sql`lock table folders in share row exclusive mode`, save]))[1]
+      : await save;
+    if (updateOnly && !saved.post_exists) {
+      return Response.json({ error: 'No blog post matches this Post ID.' }, { status: 404 });
+    }
+    if (!saved.id) {
       return Response.json({ error: 'Several folders have this name. Enter the folder ID.' }, { status: 422 });
     }
 
     refreshPublicPages();
-    return Response.json({ id });
+    revalidatePath(`/read/${id}`);
+    revalidatePath(`/api/documents/${id}`);
+    return Response.json({ id: parsed.data.id });
   } catch (error) {
     console.error('Sheet publish failed', error instanceof Error ? error.name : 'Unknown error');
     return Response.json({ error: 'The blog could not save the post. Retry the same row.' }, { status: 500 });
