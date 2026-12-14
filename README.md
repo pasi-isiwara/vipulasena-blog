@@ -23,7 +23,7 @@ Create a project at [console.neon.tech](https://console.neon.tech) and copy the
 
 ```bash
 npm run db:schema    # creates the tables
-npm run db:migrate   # the later changes: rate limit, admin login, folders
+npm run db:migrate   # applies database migrations
 ```
 
 `npm run db:seed` adds sample articles and albums if you want something to look
@@ -66,6 +66,10 @@ download the file. Readers can open the original link if the preview is unavaila
 
 #### Publish posts from Google Sheets
 
+For an existing deployment, apply the sheet-source migration with
+`node scripts/run-sql.mjs database/007-sheet-source.sql` before deploying this
+version. Keep `SHEETS_PUBLISH_TOKEN` the same in Vercel and Apps Script.
+
 1. Generate a random token with
    `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
    Set it as `SHEETS_PUBLISH_TOKEN` in the deployed blog's environment and deploy
@@ -82,8 +86,10 @@ download the file. Readers can open the original link if the preview is unavaila
    on first use. Check **Publish result** for each row.
 5. Have the sheet owner choose **Blog → Enable automatic sync** once and approve
    the permissions prompt. Do this while previously published rows are still in
-   **Posts** so the script can register their IDs. The sheet checks for changes
-   every five minutes. Use **Blog → Sync posts now** to apply changes immediately.
+   **Posts** so the first sync can register their IDs in the database. The sheet
+   checks for changes every five minutes. Use **Blog → Sync posts now** to apply
+   changes immediately and see how many database records were deleted. **Publish
+   selected rows** only processes the selected rows.
 
 In column C, enter an existing folder's English name or ID, or enter a new name
 to create a folder in the row's section when publishing. Keep the generated
@@ -96,8 +102,10 @@ from a copied row, clear **Post ID** and **Publish result** in the copy.
   database record and keeps the row and Post ID. To publish it again, enter
   `Ready to publish` or restore the status formula from a nearby row.
 - To remove a post and its sheet entry, delete the entire row in **Posts**.
-  The sync uses its saved Post ID to delete the database record. Remove posts
-  whose rows were deleted before sync was enabled through the blog's admin page.
+  Sync deletes posts that are registered to this sheet and whose IDs are missing.
+  If the row was deleted before its ID was recorded, find the exact post in the
+  blog's admin page and delete it there. You can also recover the original row,
+  including its Post ID, from sheet version history, mark it `Unpublish`, and sync.
 
 These actions manage the blog entry. The linked file stays in Google Drive or
 wherever it was hosted.

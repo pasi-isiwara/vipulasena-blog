@@ -41,24 +41,17 @@ function syncPostsNow() {
 }
 
 function enableAutomaticSync() {
-  runBlogMenu(() => withBlogLock(() => {
+  runBlogMenu(() => {
     const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
-    const sheet = getPostsSheet(spreadsheet);
-    getBlogConfig();
-    const properties = PropertiesService.getDocumentProperties();
-    const prefix = postKeyPrefix(sheet);
-    const saved = properties.getProperties();
-    const legacyPosts = {};
-    for (const post of readPostRows(sheet)) {
-      const id = post[8].toLowerCase();
-      if (POST_ID.test(id) && !saved[prefix + id]) legacyPosts[prefix + id] = 'pending';
-    }
-    if (Object.keys(legacyPosts).length) properties.setProperties(legacyPosts);
-    if (!ScriptApp.getProjectTriggers().some(trigger => trigger.getHandlerFunction() === 'syncPostsAutomatically')) {
-      ScriptApp.newTrigger('syncPostsAutomatically').timeBased().everyMinutes(5).create();
-    }
-    return 'Automatic sync is enabled. Changes are checked every 5 minutes.';
-  }));
+    const summary = syncBlogPosts(spreadsheet);
+    if (summary.reconcileError) throw new Error(summary.reconcileError);
+    withBlogLock(() => {
+      if (!ScriptApp.getProjectTriggers().some(trigger => trigger.getHandlerFunction() === 'syncPostsAutomatically')) {
+        ScriptApp.newTrigger('syncPostsAutomatically').timeBased().everyMinutes(5).create();
+      }
+    });
+    return 'Automatic sync is enabled. Changes are checked every 5 minutes.\n' + formatSyncSummary(summary);
+  });
 }
 
 function syncPostsAutomatically() {
@@ -77,8 +70,9 @@ function runBlogMenu(action) {
 }
 
 function formatSyncSummary(summary) {
-  const { saved, unpublished, removed, skipped, failed } = summary;
+  const { saved, unpublished, removed, skipped, failed, reconcileError } = summary;
   return `Saved ${saved}. Unpublished ${unpublished}. Deleted ${removed} missing posts. Skipped ${skipped}. Failed ${failed}.` +
+    (reconcileError ? '\nMissing-row sync failed. ' + reconcileError : '') +
     (failed ? ' See Publish result for row errors. Run Sync posts now to retry pending deletions.' : '');
 }
 
@@ -132,6 +126,7 @@ function syncBlogPosts(spreadsheet, selectedRanges) {
   return withBlogLock(() => {
     const sheet = getPostsSheet(spreadsheet);
     const config = getBlogConfig();
+    config.source = spreadsheet.getId() + ':' + sheet.getSheetId();
     const properties = PropertiesService.getDocumentProperties();
     const prefix = postKeyPrefix(sheet);
     const saved = properties.getProperties();
@@ -144,6 +139,21 @@ function syncBlogPosts(spreadsheet, selectedRanges) {
     }
 
     if (!selectedRanges) {
+      try {
+        const ids = Array.from(idCounts.keys());
+        if (ids.some(id => !POST_ID.test(id))) {
+          throw new Error('Correct invalid Post IDs in column J before syncing missing rows.');
+        }
+        const result = sendBlogRequest(config, 'patch', { ids });
+        summary.removed = result.removed;
+      } catch (error) {
+        summary.reconcileError = error.message;
+        summary.failed++;
+      }
+    }
+
+    if (!selectedRanges && !summary.reconcileError) {
+      // Retain support for IDs tracked only by an older version of this script.
       for (const [key, state] of Object.entries(saved)) {
         if (!key.startsWith(prefix)) continue;
         const id = key.slice(prefix.length);
@@ -152,8 +162,8 @@ function syncBlogPosts(spreadsheet, selectedRanges) {
           if (state !== 'unpublished') {
             // A lost response may mean the delete succeeded. Retry if the row comes back.
             properties.setProperty(key, 'pending');
-            sendBlogRequest(config, 'delete', { id });
-            summary.removed++;
+            const result = sendBlogRequest(config, 'delete', { id });
+            if (result.deleted) summary.removed++;
           }
           properties.deleteProperty(key);
         } catch (error) {
@@ -169,7 +179,7 @@ function syncBlogPosts(spreadsheet, selectedRanges) {
       const id = post[8].toLowerCase();
       const force = Boolean(selectedRanges);
       const state = saved[prefix + id];
-      if (force ? !selectedRanges.some(([start, end]) => start <= row && row <= end) : !state) continue;
+      if (force ? !selectedRanges.some(([start, end]) => start <= row && row <= end) : !id) continue;
       syncBlogRow(sheet, row, post, idCounts, force, state, properties, prefix, config, summary);
     }
     return summary;
@@ -256,19 +266,22 @@ function syncBlogRow(sheet, row, post, idCounts, force, state, properties, prefi
   }
 }
 
-function sendBlogRequest({ blogUrl, token }, method, payload) {
+function sendBlogRequest({ blogUrl, token, source }, method, payload) {
   const response = UrlFetchApp.fetch(blogUrl + '/api/sheets/publish', {
     method,
     contentType: 'application/json',
     headers: { Authorization: 'Bearer ' + token },
-    payload: JSON.stringify(payload),
+    payload: JSON.stringify({ ...payload, source }),
     followRedirects: false,
     muteHttpExceptions: true,
   });
   const code = response.getResponseCode();
   const content = response.getContentText().trim();
   const body = content.startsWith('{') ? JSON.parse(content) : null;
-  if (code !== 200 || body?.id !== payload.id) {
+  const valid = method === 'patch' ? Number.isInteger(body?.removed) : body?.id === payload.id;
+  if (code !== 200 || !valid) {
+    if (code === 405) throw new Error('The deployed blog does not support this sync action. Deploy the updated blog and try again.');
     throw new Error(body?.error || `The blog returned HTTP ${code}. Check BLOG_URL and deployment.`);
   }
+  return body;
 }
