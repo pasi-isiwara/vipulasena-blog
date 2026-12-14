@@ -80,11 +80,27 @@ download the file. Readers can open the original link if the preview is unavaila
 4. Reload the sheet. Select one or more **Ready to publish** rows in **Posts** and
    choose **Blog → Publish selected rows**. Approve Google's permissions prompt
    on first use. Check **Publish result** for each row.
+5. Have the sheet owner choose **Blog → Enable automatic sync** once and approve
+   the permissions prompt. Do this while previously published rows are still in
+   **Posts** so the script can register their IDs. The sheet checks for changes
+   every five minutes. Use **Blog → Sync posts now** to apply changes immediately.
 
 In column C, enter an existing folder's English name or ID, or enter a new name
 to create a folder in the row's section when publishing. Keep the generated
 **Post ID** when changing or retrying a post. To create a new post
 from a copied row, clear **Post ID** and **Publish result** in the copy.
+
+- To update an existing post, edit its row and keep **Editorial status** set to
+  **Ready to publish**. A row with incomplete edits keeps its last published version.
+- To unpublish a post, enter `Unpublish` in **Editorial status**. This deletes its
+  database record and keeps the row and Post ID. To publish it again, enter
+  `Ready to publish` or restore the status formula from a nearby row.
+- To remove a post and its sheet entry, delete the entire row in **Posts**.
+  The sync uses its saved Post ID to delete the database record. Remove posts
+  whose rows were deleted before sync was enabled through the blog's admin page.
+
+These actions manage the blog entry. The linked file stays in Google Drive or
+wherever it was hosted.
 
 ### 5. Run
 

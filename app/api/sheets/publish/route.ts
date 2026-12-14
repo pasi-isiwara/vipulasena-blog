@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { sql } from '@/lib/db';
-import { refreshPublicPages } from '@/lib/revalidate-public';
+import { refreshDocument, refreshPublicPages } from '@/lib/revalidate-public';
 import { slug } from '@/lib/slug';
 import { SECTIONS } from '@/lib/types';
 
@@ -19,12 +19,13 @@ const SheetPost = z.object({
   desc_en: z.string().trim().max(500).default(''),
   desc_si: z.string().trim().max(500).default(''),
 });
+const SheetPostId = SheetPost.pick({ id: true });
 
 function digest(value: string) {
   return createHash('sha256').update(value).digest();
 }
 
-export async function POST(request: Request) {
+function authorize(request: Request) {
   const key = process.env.SHEETS_PUBLISH_TOKEN;
   if (!key || key.length < 32) {
     return Response.json({ error: 'Sheet publishing is not configured on the blog.' }, { status: 503 });
@@ -34,6 +35,11 @@ export async function POST(request: Request) {
   if (!timingSafeEqual(digest(auth), digest(`Bearer ${key}`))) {
     return Response.json({ error: 'Check the Sheet publishing token.' }, { status: 401 });
   }
+}
+
+export async function POST(request: Request) {
+  const denied = authorize(request);
+  if (denied) return denied;
 
   const body: unknown = await request.json().catch(() => null);
   const parsed = SheetPost.safeParse(body);
@@ -99,9 +105,31 @@ export async function POST(request: Request) {
     }
 
     refreshPublicPages();
+    refreshDocument(id);
     return Response.json({ id });
   } catch (error) {
     console.error('Sheet publish failed', error instanceof Error ? error.name : 'Unknown error');
     return Response.json({ error: 'The blog could not save the post. Retry the same row.' }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  const denied = authorize(request);
+  if (denied) return denied;
+
+  const parsed = SheetPostId.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return Response.json({ error: 'Post ID must be a UUID.' }, { status: 400 });
+  }
+
+  const id = parsed.data.id.toLowerCase();
+  try {
+    await sql`delete from articles where id = ${id}::uuid`;
+    refreshPublicPages();
+    refreshDocument(id);
+    return Response.json({ id });
+  } catch (error) {
+    console.error('Sheet delete failed', error instanceof Error ? error.name : 'Unknown error');
+    return Response.json({ error: 'The blog could not remove the post. Run sync again.' }, { status: 500 });
   }
 }
