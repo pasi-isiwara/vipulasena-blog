@@ -33,12 +33,6 @@ function syncAllReadyRows() {
     const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Posts');
     validatePostsSheet(sheet);
     const snapshot = readPostRows(sheet);
-    const count = snapshot.filter(post => post[4].trim() === 'Ready to publish').length;
-    const warning = count ? `Publish all ${count} ready rows, including previously hidden posts?`
-      : 'No ready rows. Unpublish EVERY document and hide ALL folders?';
-    if (ui.alert('Sync all sections', warning +
-      '\nAll other documents, including admin posts, will be unpublished. Empty folders will disappear.',
-      ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
     const { saved, skipped, failed, removed } = savePostRows(sheet, [], false, snapshot);
     const outcome = removed === undefined ? 'Cleanup skipped. Check Publish result and retry.'
       : `Unpublished ${removed}. Empty folders are hidden.`;

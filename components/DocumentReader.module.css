@@ -29,6 +29,16 @@
   background: var(--soft);
 }
 
+.stage:has(+ .bottomToolbar) {
+  border-radius: 0;
+  border-bottom: 0;
+}
+
+.toolbar.bottomToolbar {
+  justify-content: center;
+  border-radius: 0 0 0.75rem 0.75rem;
+}
+
 .controls button {
   min-width: 2.75rem;
   min-height: 2.75rem;

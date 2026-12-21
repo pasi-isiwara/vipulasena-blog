@@ -82,9 +82,9 @@ download the file. Readers can open the original link if the preview is unavaila
    on first use. Check **Publish result** for each row.
 
 **Blog → Sync all ready rows** replaces the public document list across all
-sections. Review the ready count before confirming. Every **Ready to publish**
+sections immediately, without confirmation. Every **Ready to publish**
 row becomes public, including previously hidden posts. All other posts,
-including admin-created posts, are unpublished. Confirming zero ready rows
+including admin-created posts, are unpublished. Syncing with zero ready rows
 hides everything in those sections. Empty folders automatically disappear
 from public lists and folder pages. Records remain in admin and stored files
 are untouched. Restore a row with its original Post ID and sync to bring it back.

@@ -135,6 +135,18 @@ export function DocumentReader({
   }, [document, page, width, zoom]);
 
   const pageLabel = `${copy.page} ${page} ${copy.of} ${document?.numPages ?? 0}`;
+  const pageControls = (bottom = false) => document && !error && (
+    <div className={styles.controls}>
+      <button type="button" title={copy.previous} aria-label={copy.previous} disabled={page === 1} onClick={() => changePage(page - 1, bottom)}>←</button>
+      <span aria-live={bottom ? undefined : 'polite'}>{pageLabel}</span>
+      <button type="button" title={copy.next} aria-label={copy.next} disabled={page >= document.numPages} onClick={() => changePage(page + 1, bottom)}>→</button>
+    </div>
+  );
+
+  function changePage(nextPage: number, bottom: boolean) {
+    setPage(nextPage);
+    if (bottom) stage.current?.scrollIntoView({ block: 'start' });
+  }
 
   return (
     <section className={`wrap ${styles.reader}`}>
@@ -151,11 +163,7 @@ export function DocumentReader({
 
       {document && !error && (
         <div className={styles.toolbar}>
-          <div className={styles.controls}>
-            <button type="button" title={copy.previous} aria-label={copy.previous} disabled={page === 1} onClick={() => setPage(page - 1)}>←</button>
-            <span aria-live="polite">{pageLabel}</span>
-            <button type="button" title={copy.next} aria-label={copy.next} disabled={page >= document.numPages} onClick={() => setPage(page + 1)}>→</button>
-          </div>
+          {pageControls()}
           <div className={styles.controls}>
             <button type="button" title={copy.zoomOut} aria-label={copy.zoomOut} disabled={zoom <= 0.5} onClick={() => setZoom(zoom - 0.25)}>−</button>
             <button type="button" title={copy.fit} aria-label={copy.fit} onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
@@ -170,6 +178,9 @@ export function DocumentReader({
         {word && <iframe className={styles.word} sandbox="" srcDoc={word} title={title} />}
         <canvas ref={canvas} className={styles.page} hidden={!document || error} role="img" aria-label={pageLabel} />
       </div>
+      {document && !error && (
+        <div className={`${styles.toolbar} ${styles.bottomToolbar}`}>{pageControls(true)}</div>
+      )}
     </section>
   );
 }
