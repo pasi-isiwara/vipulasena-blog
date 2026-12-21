@@ -10,6 +10,7 @@ const SheetPost = z.object({
   id: z.uuid({ error: 'Post ID must be a UUID.' }),
   section: z.enum(SECTIONS, { error: 'Choose a valid section.' }),
   folder: z.string().trim().max(160).default(''),
+  sheet_row: z.int32().min(8).optional(),
   title_en: z.string().trim().min(1, 'Enter an English title.').max(160),
   doc_url: z.string().trim().max(600).refine(
     (value) => /^https:\/\//i.test(value) && URL.canParse(value)
@@ -55,6 +56,7 @@ async function saveSheetPost(request: Request, updateOnly: boolean) {
 
   const { section, folder, title_en, doc_url, title_si, desc_en, desc_si } = parsed.data;
   const id = parsed.data.id.toLowerCase();
+  const sheetRow = parsed.data.sheet_row ?? null;
   try {
     const folderSlug = slug(folder) || 'folder';
     // The Sheet writes the UUID before sending the request, so a retry updates the same post.
@@ -87,7 +89,8 @@ async function saveSheetPost(request: Request, updateOnly: boolean) {
           (id, section, folder_id, title_en, doc_url, title_si, desc_en, desc_si, published, sort_order)
         select ${id}::uuid, ${section}, (select id from selected_folder),
                ${title_en}, ${doc_url}, ${title_si}, ${desc_en}, ${desc_si}, true,
-               (select coalesce(max(sort_order), 0) + 1 from articles where section = ${section})
+               coalesce(${sheetRow}::int,
+                 (select coalesce(max(sort_order), 0) + 1 from articles where section = ${section}))
         where (${folder} = '' or exists (select 1 from selected_folder))
           and (not ${updateOnly} or exists (select 1 from existing_post))
         on conflict (id) do update set
@@ -99,7 +102,7 @@ async function saveSheetPost(request: Request, updateOnly: boolean) {
           desc_en = excluded.desc_en,
           desc_si = excluded.desc_si,
           published = case when ${updateOnly} then articles.published else true end,
-          sort_order = case when articles.section = excluded.section
+          sort_order = case when ${sheetRow}::int is null and articles.section = excluded.section
             then articles.sort_order else excluded.sort_order end
         returning id
       )

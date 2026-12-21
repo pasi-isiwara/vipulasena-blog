@@ -14,6 +14,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('Blog')
     .addItem('Publish selected rows', 'publishSelectedRows')
     .addItem('Update selected posts', 'updateSelectedPosts')
+    .addItem('Sync all ready rows', 'syncAllReadyRows')
     .addItem('Enable automatic post updates', 'enableAutomaticPostUpdates')
     .addToUi();
 }
@@ -24,6 +25,17 @@ function publishSelectedRows() {
 
 function updateSelectedPosts() {
   saveSelectedPosts(true);
+}
+
+function syncAllReadyRows() {
+  const ui = SpreadsheetApp.getUi();
+  try {
+    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Posts');
+    const { saved, skipped, failed } = savePostRows(sheet, [], false, true);
+    ui.alert(`Synced ${saved}. Skipped ${skipped}. Failed ${failed}. See Publish result for row details.`);
+  } catch (error) {
+    ui.alert(error.message);
+  }
 }
 
 function saveSelectedPosts(updateOnly) {
@@ -82,7 +94,7 @@ function getBlogConfig() {
   return { blogUrl, token };
 }
 
-function savePostRows(sheet, ranges, updateOnly) {
+function savePostRows(sheet, ranges, updateOnly, syncAll = false) {
   validatePostsSheet(sheet);
   const { blogUrl, token } = getBlogConfig();
   const lock = LockService.getDocumentLock();
@@ -99,12 +111,14 @@ function savePostRows(sheet, ranges, updateOnly) {
       const end = Math.min(range.getLastRow(), lastRow);
       for (let row = Math.max(range.getRow(), 8); row <= end; row++) selectedRows.add(row);
     }
-    if (!selectedRows.size) throw new Error('Select at least one post row below the headings.');
+    if (syncAll && lastRow < 8) return { saved, skipped, failed };
+    if (!syncAll && !selectedRows.size) throw new Error('Select at least one post row below the headings.');
 
     const posts = sheet.getRange(8, 2, lastRow - 7, BLOG_POST_HEADERS.length).getDisplayValues();
     const statusFormulas = sheet.getRange(8, 6, lastRow - 7, 1).getFormulas();
     const idCounts = new Map();
-    for (const post of posts) {
+    for (const [index, post] of posts.entries()) {
+      if (syncAll && post[4].trim() === 'Ready to publish') selectedRows.add(index + 8);
       const id = post[8].trim().toLowerCase();
       if (id) idCounts.set(id, (idCounts.get(id) || 0) + 1);
     }
@@ -157,17 +171,18 @@ function savePostRows(sheet, ranges, updateOnly) {
       }
       const id = postId.toLowerCase() || Utilities.getUuid();
       if (!postId) sheet.getRange(row, 10).setValue(id);
-      resultCell.setValue(updateOnly ? 'Updating…' : 'Publishing…');
+      const updating = updateOnly || (syncAll && !!postId);
+      resultCell.setValue(updating ? 'Updating…' : 'Publishing…');
       // Save the ID before sending so a timeout or lost response can be retried safely.
       SpreadsheetApp.flush();
 
       try {
         const response = UrlFetchApp.fetch(blogUrl + '/api/sheets/publish', {
-          method: updateOnly ? 'patch' : 'post',
+          method: updating ? 'patch' : 'post',
           contentType: 'application/json',
           headers: { Authorization: 'Bearer ' + token },
           payload: JSON.stringify({
-            id, section, folder, title_en: title, doc_url: pdf, title_si: sinhalaTitle,
+            id, section, folder, sheet_row: row, title_en: title, doc_url: pdf, title_si: sinhalaTitle,
             desc_en: description, desc_si: sinhalaDescription,
           }),
           followRedirects: false,
@@ -184,7 +199,7 @@ function savePostRows(sheet, ranges, updateOnly) {
           throw new Error(body?.error || `The blog returned HTTP ${code}. Check BLOG_URL and deployment.`);
         }
         if (sheet.getRange(row, 10).getDisplayValue().trim().toLowerCase() === id) {
-          resultCell.setValue(updateOnly ? 'Updated' : 'Published');
+          resultCell.setValue(updating ? 'Updated' : 'Published');
         }
         saved++;
       } catch (error) {

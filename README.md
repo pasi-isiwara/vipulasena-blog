@@ -81,6 +81,17 @@ download the file. Readers can open the original link if the preview is unavaila
    choose **Blog → Publish selected rows**. Approve Google's permissions prompt
    on first use. Check **Publish result** for each row.
 
+Choose **Blog → Sync all ready rows** to process every **Ready to publish**
+row on **Posts** without selecting rows. It publishes rows without a Post ID
+and updates existing IDs while preserving visibility. Other rows are left
+untouched and excluded from the totals. If a first publish failed after an
+ID was assigned, retry with **Publish selected rows** using that same ID.
+
+To reorder files, move entire rows (including Post ID) in **Posts**, then run
+**Blog → Sync all ready rows** so every shifted file gets its new position.
+Within each section or folder, higher rows appear first. Folder order stays
+unchanged. No extra column is needed.
+
 In column C, enter an existing folder's English name or ID, or enter a new name
 to create a folder in the row's section when publishing. Keep the generated
 **Post ID** when changing or retrying a post. To create a new post
@@ -92,8 +103,8 @@ and choose **Blog → Update selected posts**. For automatic updates, have the
 sheet owner choose **Blog → Enable automatic post updates** once and approve the
 permissions prompt. Edits on **Posts** then update the existing blog post, and
 **Publish result** shows the outcome. If an automatic update fails, select those
-rows and run **Update selected posts** to retry. New rows still use **Publish
-selected rows**.
+rows and run **Update selected posts** to retry. New rows require a manual
+publish or sync.
 
 ### 5. Run
 
