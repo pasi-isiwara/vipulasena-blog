@@ -31,6 +31,7 @@ export async function listFolders(section: Section): Promise<Folder[]> {
              where a.folder_id = f.id and a.published = true) as article_count
     from folders f
     where f.section = ${section}
+      and exists (select 1 from articles a where a.folder_id = f.id and a.published)
     order by f.sort_order, f.created_at
   `) as Folder[];
 }
@@ -42,6 +43,7 @@ export async function getFolder(section: Section, id: string): Promise<Folder | 
              where a.folder_id = f.id and a.published = true) as article_count
     from folders f
     where f.section = ${section} and f.id = ${id}
+      and exists (select 1 from articles a where a.folder_id = f.id and a.published)
   `) as Folder[];
   return rows[0] ?? null;
 }

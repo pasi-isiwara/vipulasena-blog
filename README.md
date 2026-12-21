@@ -81,11 +81,17 @@ download the file. Readers can open the original link if the preview is unavaila
    choose **Blog → Publish selected rows**. Approve Google's permissions prompt
    on first use. Check **Publish result** for each row.
 
-Choose **Blog → Sync all ready rows** to process every **Ready to publish**
-row on **Posts** without selecting rows. It publishes rows without a Post ID
-and updates existing IDs while preserving visibility. Other rows are left
-untouched and excluded from the totals. If a first publish failed after an
-ID was assigned, retry with **Publish selected rows** using that same ID.
+**Blog → Sync all ready rows** replaces the public document list across all
+sections. Review the ready count before confirming. Every **Ready to publish**
+row becomes public, including previously hidden posts. All other posts,
+including admin-created posts, are unpublished. Confirming zero ready rows
+hides everything in those sections. Empty folders automatically disappear
+from public lists and folder pages. Records remain in admin and stored files
+are untouched. Restore a row with its original Post ID and sync to bring it back.
+
+If a row fails, is skipped, or the sheet changes during sync, cleanup is
+skipped. Successful individual saves still apply. Fix the rows and rerun.
+Selected-row commands and automatic edits never run cleanup.
 
 To reorder files, move entire rows (including Post ID) in **Posts**, then run
 **Blog → Sync all ready rows** so every shifted file gets its new position.

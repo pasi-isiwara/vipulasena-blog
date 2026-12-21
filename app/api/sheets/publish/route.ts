@@ -22,6 +22,46 @@ const SheetPost = z.object({
   desc_si: z.string().trim().max(500).default(''),
 });
 
+const SyncManifest = z.strictObject({
+  action: z.literal('finishSync'),
+  activeIds: z.array(z.uuid()),
+  confirmEmpty: z.boolean(),
+});
+
+async function finishSync(body: unknown) {
+  const parsed = SyncManifest.safeParse(body);
+  if (!parsed.success || parsed.data.confirmEmpty !== (parsed.data.activeIds.length === 0)) {
+    return Response.json({ error: 'Invalid sync list.' }, { status: 400 });
+  }
+  const ids = parsed.data.activeIds;
+  try {
+    // Check every submitted ID in the same statement before hiding anything.
+    const [result] = await sql`
+      with ready as (
+        select value::uuid as id from jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb)
+      ), checked as (
+        select count(distinct a.id) = ${ids.length} as complete
+        from ready join articles a using (id) where a.published
+      ), hidden as (
+        update articles set published = false
+        where published and (select complete from checked)
+          and not exists (select 1 from ready where ready.id = articles.id)
+        returning id
+      )
+      select complete, (select count(*)::int from hidden) as removed from checked
+    `;
+    if (!result.complete) {
+      return Response.json({ error: 'Active posts changed. Run Sync All again.' }, { status: 409 });
+    }
+    refreshPublicPages();
+    revalidatePath('/read/[id]', 'page');
+    revalidatePath('/api/documents/[id]', 'page');
+    return Response.json({ removed: result.removed });
+  } catch {
+    return Response.json({ error: 'Could not confirm cleanup. Run Sync All again.' }, { status: 500 });
+  }
+}
+
 function digest(value: string) {
   return createHash('sha256').update(value).digest();
 }
@@ -46,6 +86,9 @@ async function saveSheetPost(request: Request, updateOnly: boolean) {
   }
 
   const body: unknown = await request.json().catch(() => null);
+  if (!updateOnly && body && typeof body === 'object' && 'action' in body) {
+    return finishSync(body);
+  }
   const parsed = SheetPost.safeParse(body);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
