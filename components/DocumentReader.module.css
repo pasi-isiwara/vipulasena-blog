@@ -39,6 +39,32 @@
   border-radius: 0 0 0.75rem 0.75rem;
 }
 
+.announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.pageField {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.pageField input {
+  width: 4.5rem;
+  min-height: 2.75rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+}
+
 .controls button {
   min-width: 2.75rem;
   min-height: 2.75rem;

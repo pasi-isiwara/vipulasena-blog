@@ -11,12 +11,14 @@ import styles from './DocumentReader.module.css';
 
 const COPY = {
   en: {
+    go: 'Go',
     previous: 'Previous page', next: 'Next page', page: 'Page', of: 'of',
     zoomIn: 'Zoom in', zoomOut: 'Zoom out', fit: 'Fit width',
     original: 'Open original', download: 'Download', loading: 'Loading document…',
     unavailable: 'This document could not be previewed. You can still open the original.',
   },
   si: {
+    go: 'යන්න',
     previous: 'පෙර පිටුව', next: 'ඊළඟ පිටුව', page: 'පිටුව', of: '/',
     zoomIn: 'විශාල කරන්න', zoomOut: 'කුඩා කරන්න', fit: 'පළලට ගළපන්න',
     original: 'මුල් ලේඛනය විවෘත කරන්න', download: 'බාගන්න', loading: 'ලේඛනය පූරණය වෙමින්…',
@@ -59,6 +61,7 @@ export function DocumentReader({
   const [word, setWord] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageInput, setPageInput] = useState('1');
   const [zoom, setZoom] = useState(1);
 
   useEffect(() => {
@@ -136,14 +139,28 @@ export function DocumentReader({
 
   const pageLabel = `${copy.page} ${page} ${copy.of} ${document?.numPages ?? 0}`;
   const pageControls = (bottom = false) => document && !error && (
-    <div className={styles.controls}>
+    <form className={styles.controls} onSubmit={event => {
+      event.preventDefault();
+      changePage(Number(pageInput), bottom);
+    }}>
       <button type="button" title={copy.previous} aria-label={copy.previous} disabled={page === 1} onClick={() => changePage(page - 1, bottom)}>←</button>
-      <span aria-live={bottom ? undefined : 'polite'}>{pageLabel}</span>
+      <label className={styles.pageField}>
+        {copy.page}
+        <input
+          type="number" inputMode="numeric" required min={1} max={document.numPages} step={1}
+          value={pageInput} onChange={event => setPageInput(event.target.value)}
+          onFocus={event => event.target.select()}
+        />
+        {copy.of} {document.numPages}
+      </label>
+      <button type="submit">{copy.go}</button>
       <button type="button" title={copy.next} aria-label={copy.next} disabled={page >= document.numPages} onClick={() => changePage(page + 1, bottom)}>→</button>
-    </div>
+      {!bottom && <span className={styles.announcement} aria-live="polite">{pageLabel}</span>}
+    </form>
   );
 
   function changePage(nextPage: number, bottom: boolean) {
+    setPageInput(String(nextPage));
     setPage(nextPage);
     if (bottom) stage.current?.scrollIntoView({ block: 'start' });
   }
