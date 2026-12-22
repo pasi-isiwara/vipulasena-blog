@@ -121,7 +121,7 @@ export const EN = {
   toDark: 'Switch to dark mode',
 
   // Titles
-  titleHome: 'Vipulasena Pathirajage | Science education, writing and resources',
+  titleHome: 'Vipulasena Pathirajage Blog | Science Education and Writing',
   site: 'Vipulasena Pathirajage',
 
   // aria-label / alt text
